@@ -3,29 +3,47 @@ package org.firstinspires.ftc.teamcode;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 @Autonomous(name = "Active Motor Test", group = "Test")
 public class REVStarterBotJavaAuto2026 extends LinearOpMode {
 
+  // ============================================================
+// QUICK TEST SETTINGS (ADJUST BEFORE MEETING IF NEEDED)
+// ============================================================
+  private static final boolean RUN_THERMAL_TEST = true;
+  private static final double BASIC_TEST_POWER = 0.25;
+  private static final double THERMAL_TEST_POWER = 0.30;
+  private static final long THERMAL_CYCLE_MS = 3000; // 3s on per step
+  private static final long THERMAL_REST_MS = 1000; // 1s rest between steps
+  private static final int THERMAL_CYCLES = 5; // 5 cycles (~20s active per motor)
+
   @Override
   public void runOpMode() {
-    // ============================================================
-    // HARDWARE MAPPING:
-    // Links code variable names to the names configured
-    // on the REV Control Hub web dashboard.
-    // ============================================================
+// ============================================================
+// HARDWARE MAPPING:
+// Links code variable names to the names configured
+// on the REV Control Hub / Driver Station.
+// ============================================================
     DcMotor leftDrive = hardwareMap.get(DcMotor.class, "leftDrive");
     DcMotor rightDrive = hardwareMap.get(DcMotor.class, "rightDrive");
     DcMotor flywheel = hardwareMap.get(DcMotor.class, "flywheel");
     DcMotor intakeMotor = hardwareMap.get(DcMotor.class, "intakeMotor");
 
-    // Invert rightDrive so both sides drive forward together when given positive power
+// Invert rightDrive so both sides drive forward together when given positive power
+// (Confirm actual wheel direction on a stand before driving on the floor)
     rightDrive.setDirection(DcMotor.Direction.REVERSE);
 
-    // Enable encoder velocity regulation for the flywheel motor
+    leftDrive.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+    rightDrive.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+    intakeMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+
+// Enable encoder velocity regulation for the flywheel motor
+// (Make sure the flywheel encoder cable is plugged into its matching port)
     flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
-    telemetry.addData("Status", "Initialized - press Play for full diagnostic sequence");
+    telemetry.addData("Status", "Initialized - press Play for basic hardware check");
+    telemetry.addData("Thermal Test Enabled", RUN_THERMAL_TEST);
     telemetry.update();
 
     waitForStart();
@@ -33,167 +51,175 @@ public class REVStarterBotJavaAuto2026 extends LinearOpMode {
       return;
     }
 
-    // ============================================================
-    // FULL SYSTEM DIAGNOSTIC SEQUENCE
-    // ============================================================
+    try {
+// ============================================================
+// 1. INDIVIDUAL DRIVE WHEELS (FORWARD & BACK)
+// ============================================================
+      runMotorFwdRev("leftDrive", leftDrive, BASIC_TEST_POWER, 800, 400, 800);
+      pauseMotors(700, leftDrive, rightDrive, flywheel, intakeMotor);
 
-    // --- PART 1: INDIVIDUAL DRIVE WHEELS ---
-    // 1A. Left Drive Only
-    runSingleMotorTest("leftDrive", leftDrive, 0.25, 800, 400, 800);
-    sleep(800);
+      runMotorFwdRev("rightDrive", rightDrive, BASIC_TEST_POWER, 800, 400, 800);
+      pauseMotors(800, leftDrive, rightDrive, flywheel, intakeMotor);
 
-    // 1B. Right Drive Only
-    runSingleMotorTest("rightDrive", rightDrive, 0.25, 800, 400, 800);
-    sleep(800);
+// ============================================================
+// 2. BOTH DRIVE WHEELS TOGETHER (FORWARD & BACK)
+// ============================================================
+      runBothDriveFwdRev(leftDrive, rightDrive, BASIC_TEST_POWER, 1000, 500, 1000);
+      pauseMotors(900, leftDrive, rightDrive, flywheel, intakeMotor);
 
-    // --- PART 2: DRIVETRAIN STRAIGHT (BOTH SIDES) ---
-    // Drives both sides together: Forward -> Pause -> Reverse
-    runDriveStraightTest(leftDrive, rightDrive, 0.25, 1000, 500, 1000);
-    sleep(1000);
+// ============================================================
+// 3. COLLECTION (INTAKE) & FLYWHEEL MOTORS
+// ============================================================
+      runMotorFwdRev("intakeMotor (Collection)", intakeMotor, BASIC_TEST_POWER, 900, 400, 900);
+      pauseMotors(700, leftDrive, rightDrive, flywheel, intakeMotor);
 
-    // --- PART 3: TURNING (SPIN IN PLACE) ---
-    // Spins right (Left FWD, Right REV) then spins left (Left REV, Right FWD)
-    runTurnTest(leftDrive, rightDrive, 0.25, 800, 400, 800);
-    sleep(1000);
+      runMotorFwdRev("flywheel", flywheel, BASIC_TEST_POWER, 1000, 400, 1000);
+      pauseMotors(700, leftDrive, rightDrive, flywheel, intakeMotor);
 
-    // --- PART 4: INDIVIDUAL MECHANISMS ---
-    // 4A. Flywheel Test
-    runSingleMotorTest("flywheel", flywheel, 0.25, 1000, 500, 1000);
-    sleep(800);
+// Run collection + flywheel together to verify combined operation
+      runCollectionAndFlywheel(intakeMotor, flywheel, BASIC_TEST_POWER, BASIC_TEST_POWER, 1500);
+      pauseMotors(1000, leftDrive, rightDrive, flywheel, intakeMotor);
 
-    // 4B. Intake Motor Test
-    runSingleMotorTest("intakeMotor", intakeMotor, 0.25, 1000, 500, 1000);
-    sleep(800);
+// ============================================================
+// 4. DEDICATED MOTOR WARMTH / ENDURANCE CHECK
+// ============================================================
+      if (RUN_THERMAL_TEST && opModeIsActive()) {
+        runMotorWarmthCheck(
+                leftDrive, rightDrive, intakeMotor, flywheel,
+                THERMAL_TEST_POWER, THERMAL_CYCLE_MS, THERMAL_REST_MS, THERMAL_CYCLES
+        );
+      }
 
-    // --- PART 5: COMBINED MECHANISMS ---
-    // Runs flywheel and intake at the same time to check power distribution
-    runCombinedMechanismsTest(flywheel, intakeMotor, 0.25, 0.30, 1500);
+      telemetry.addData("Status", "All tests complete! Check motor warmth safely.");
+      telemetry.update();
 
-    // ============================================================
-    // CLEANUP:
-    // Ensure all motors are completely stopped when the test finishes.
-    // ============================================================
-    stopAll(leftDrive, rightDrive, flywheel, intakeMotor);
-    telemetry.addData("Status", "Diagnostic Sequence Complete!");
-    telemetry.update();
-
-    // Hold telemetry visible for 4 seconds before ending the OpMode
-    sleep(4000);
+      ElapsedTime holdTimer = new ElapsedTime();
+      while (opModeIsActive() && holdTimer.milliseconds() < 4000) {
+        idle();
+      }
+    } finally {
+// ============================================================
+// SAFETY CLEANUP: Always stop every motor on exit/stop/error
+// ============================================================
+      stopAll(leftDrive, rightDrive, flywheel, intakeMotor);
+    }
   }
 
-  /**
-   * Helper: Runs a single motor Forward -> Pause -> Reverse -> Stop
-   */
-  private void runSingleMotorTest(String name, DcMotor motor, double power,
-                                  long forwardMs, long pauseMs, long reverseMs) {
+  private void runMotorFwdRev(String label, DcMotor motor, double power,
+                              long fwdMs, long pauseMs, long revMs) {
     if (!opModeIsActive()) return;
 
-    // Forwards
     motor.setPower(power);
-    runTimedLoop(forwardMs, name + " (FWD)", motor);
+    runTimedSingleTelemetry(fwdMs, label + " -> FORWARD", motor);
 
-    // Pause
     motor.setPower(0.0);
-    runTimedLoop(pauseMs, name + " (PAUSE)", motor);
+    runTimedSingleTelemetry(pauseMs, label + " -> PAUSE", motor);
 
-    // Reverse
     motor.setPower(-power);
-    runTimedLoop(reverseMs, name + " (REV)", motor);
+    runTimedSingleTelemetry(revMs, label + " -> REVERSE", motor);
 
-    // Stop
     motor.setPower(0.0);
   }
 
-  /**
-   * Helper: Drives both drivetrain sides together Forward -> Pause -> Reverse
-   */
-  private void runDriveStraightTest(DcMotor left, DcMotor right, double power,
-                                    long forwardMs, long pauseMs, long reverseMs) {
+  private void runBothDriveFwdRev(DcMotor left, DcMotor right, double power,
+                                  long fwdMs, long pauseMs, long revMs) {
     if (!opModeIsActive()) return;
 
-    // Straight Forward
     left.setPower(power);
     right.setPower(power);
-    runTimedLoop(forwardMs, "Drivetrain Straight (FWD)", left);
+    runTimedDualTelemetry(fwdMs, "Both Drive -> FORWARD", left, right);
 
-    // Pause
     left.setPower(0.0);
     right.setPower(0.0);
-    runTimedLoop(pauseMs, "Drivetrain (PAUSE)", left);
+    runTimedDualTelemetry(pauseMs, "Both Drive -> PAUSE", left, right);
 
-    // Straight Reverse
     left.setPower(-power);
     right.setPower(-power);
-    runTimedLoop(reverseMs, "Drivetrain Straight (REV)", left);
+    runTimedDualTelemetry(revMs, "Both Drive -> REVERSE", left, right);
 
-    // Stop
     left.setPower(0.0);
     right.setPower(0.0);
   }
 
-  /**
-   * Helper: Tests turning by spinning wheels in opposite directions
-   */
-  private void runTurnTest(DcMotor left, DcMotor right, double power,
-                           long turnRightMs, long pauseMs, long turnLeftMs) {
+  private void runCollectionAndFlywheel(DcMotor intake, DcMotor fwy,
+                                        double intakePower, double fwyPower, long durationMs) {
     if (!opModeIsActive()) return;
 
-    // Spin Right (Left FWD, Right REV)
-    left.setPower(power);
-    right.setPower(-power);
-    runTimedLoop(turnRightMs, "Turn Right (Spin)", left);
-
-    // Pause
-    left.setPower(0.0);
-    right.setPower(0.0);
-    runTimedLoop(pauseMs, "Turn (PAUSE)", left);
-
-    // Spin Left (Left REV, Right FWD)
-    left.setPower(-power);
-    right.setPower(power);
-    runTimedLoop(turnLeftMs, "Turn Left (Spin)", left);
-
-    // Stop
-    left.setPower(0.0);
-    right.setPower(0.0);
-  }
-
-  /**
-   * Helper: Runs flywheel and intake simultaneously
-   */
-  private void runCombinedMechanismsTest(DcMotor fwy, DcMotor intake, double fwyPower, double intakePower, long durationMs) {
-    if (!opModeIsActive()) return;
-
-    fwy.setPower(fwyPower);
     intake.setPower(intakePower);
+    fwy.setPower(fwyPower);
 
-    long startTime = System.currentTimeMillis();
-    while (opModeIsActive() && (System.currentTimeMillis() - startTime) < durationMs) {
-      telemetry.addData("Combined Test", "Flywheel & Intake Running");
-      telemetry.addData("Flywheel ticks", fwy.getCurrentPosition());
-      telemetry.addData("Intake ticks", intake.getCurrentPosition());
+    ElapsedTime timer = new ElapsedTime();
+    while (opModeIsActive() && timer.milliseconds() < durationMs) {
+      telemetry.addData("Test", "Collection + Flywheel Together");
+      telemetry.addData("Intake Ticks", intake.getCurrentPosition());
+      telemetry.addData("Flywheel Ticks", fwy.getCurrentPosition());
       telemetry.update();
     }
 
-    fwy.setPower(0.0);
     intake.setPower(0.0);
+    fwy.setPower(0.0);
   }
 
   /**
-   * Helper: Keeps a loop running for a specified duration while updating telemetry
+   * Runs each motor in short cycles with brief rests so you can observe
+   * whether any motor gets unusually warm without overheating hardware.
    */
-  private void runTimedLoop(long durationMs, String label, DcMotor monitorMotor) {
-    long startTime = System.currentTimeMillis();
-    while (opModeIsActive() && (System.currentTimeMillis() - startTime) < durationMs) {
-      telemetry.addData("Test Phase", label);
-      telemetry.addData("Encoder Ticks", monitorMotor.getCurrentPosition());
+  private void runMotorWarmthCheck(DcMotor left, DcMotor right, DcMotor intake, DcMotor fwy,
+                                   double power, long runMs, long restMs, int cycles) {
+    DcMotor[] motors = {left, right, intake, fwy};
+    String[] names = {"leftDrive", "rightDrive", "intakeMotor", "flywheel"};
+
+    for (int i = 0; i < motors.length; i++) {
+      if (!opModeIsActive()) return;
+
+      for (int cycle = 1; cycle <= cycles; cycle++) {
+        if (!opModeIsActive()) return;
+
+        motors[i].setPower(power);
+        ElapsedTime runTimer = new ElapsedTime();
+        while (opModeIsActive() && runTimer.milliseconds() < runMs) {
+          telemetry.addData("Thermal Test", "%s (Cycle %d/%d)", names[i], cycle, cycles);
+          telemetry.addData("Ticks", motors[i].getCurrentPosition());
+          telemetry.addData("Tip", "Hit Stop anytime if motor feels hot/stalled");
+          telemetry.update();
+        }
+
+        motors[i].setPower(0.0);
+        ElapsedTime restTimer = new ElapsedTime();
+        while (opModeIsActive() && restTimer.milliseconds() < restMs) {
+          idle();
+        }
+      }
+    }
+  }
+
+  private void runTimedSingleTelemetry(long durationMs, String phaseLabel, DcMotor motor) {
+    ElapsedTime timer = new ElapsedTime();
+    while (opModeIsActive() && timer.milliseconds() < durationMs) {
+      telemetry.addData("Phase", phaseLabel);
+      telemetry.addData("Encoder Ticks", motor.getCurrentPosition());
       telemetry.update();
     }
   }
 
-  /**
-   * Helper: Zero-out power across all active motors safely.
-   */
+  private void runTimedDualTelemetry(long durationMs, String phaseLabel, DcMotor left, DcMotor right) {
+    ElapsedTime timer = new ElapsedTime();
+    while (opModeIsActive() && timer.milliseconds() < durationMs) {
+      telemetry.addData("Phase", phaseLabel);
+      telemetry.addData("Left / Right Ticks", "%d / %d",
+              left.getCurrentPosition(), right.getCurrentPosition());
+      telemetry.update();
+    }
+  }
+
+  private void pauseMotors(long durationMs, DcMotor... motors) {
+    stopAll(motors);
+    ElapsedTime timer = new ElapsedTime();
+    while (opModeIsActive() && timer.milliseconds() < durationMs) {
+      idle();
+    }
+  }
+
   private void stopAll(DcMotor... motors) {
     for (DcMotor motor : motors) {
       if (motor != null) {
