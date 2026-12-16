@@ -11,6 +11,12 @@ public class REVStarterBotJavaAuto2026 extends LinearOpMode {
   // ============================================================
 // QUICK TEST SETTINGS (ADJUST BEFORE MEETING IF NEEDED)
 // ============================================================
+
+  private DcMotor leftDrive;
+  private DcMotor rightDrive;
+  private DcMotor intakeMotor;
+  private DcMotor flywheel;
+
   private static final boolean RUN_THERMAL_TEST = true;
   private static final double BASIC_TEST_POWER = 0.25;
   private static final double THERMAL_TEST_POWER = 0.30;
@@ -25,10 +31,10 @@ public class REVStarterBotJavaAuto2026 extends LinearOpMode {
 // Links code variable names to the names configured
 // on the REV Control Hub / Driver Station.
 // ============================================================
-    DcMotor leftDrive = hardwareMap.get(DcMotor.class, "leftDrive");
-    DcMotor rightDrive = hardwareMap.get(DcMotor.class, "rightDrive");
-    DcMotor flywheel = hardwareMap.get(DcMotor.class, "flywheel");
-    DcMotor intakeMotor = hardwareMap.get(DcMotor.class, "intakeMotor");
+    leftDrive = hardwareMap.get(DcMotor.class, "leftDrive");
+    rightDrive = hardwareMap.get(DcMotor.class, "rightDrive");
+    flywheel = hardwareMap.get(DcMotor.class, "flywheel");
+    intakeMotor = hardwareMap.get(DcMotor.class, "intakeMotor");
 
 // Invert rightDrive so both sides drive forward together when given positive power
 // (Confirm actual wheel direction on a stand before driving on the floor)
